@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shopping cart</title>
+<meta name="claude:search" content="A shopping cart calculator in Rands. Add items and prices, change quantities and watch a till slip total them up. Also a grocery list or budget tally.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1f6b4a;--on:#fff;--paper:#fffdf6;--ink:#17261f;--muted:#5d6b64;--pop:#ffc53d;--popink:#17261f;--line:#cfd6d1;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f2f22;--paper:#1b2621;--ink:#eef4f0;--muted:#a3b3aa;--line:#3b4a43;--bad:#ff9a92;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f2f22;--paper:#1b2621;--ink:#eef4f0;--muted:#a3b3aa;--line:#3b4a43;--bad:#ff9a92;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:58rem;margin:auto;padding:2rem 1rem;display:grid;gap:2rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));align-items:start}
+h1{font-size:clamp(2.6rem,8vw,4.2rem);line-height:.95;margin:0 0 1.5rem;font-weight:800}
+label{display:block;font-weight:600;margin-bottom:.8rem}
+input{display:block;width:100%;margin-top:.25rem;padding:.8rem;font:inherit;border:2px solid transparent;border-radius:.5rem;background:var(--paper);color:var(--ink)}
+button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:2rem}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pop);outline-offset:2px}
+.add{width:100%;padding:.9rem;background:var(--pop);color:var(--popink)}
+.add:active{transform:scale(.98)}
+.picks{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+.picks button{background:transparent;color:var(--on);border:1px solid #fff8;padding:.3rem .9rem}
+#msg{min-height:1.5rem;color:var(--pop);margin:.5rem 0}
+.slip{background:var(--paper);color:var(--ink);padding:1.5rem 1.25rem 2rem;filter:drop-shadow(0 1rem 1rem #0004);position:relative}
+.slip::after{content:"";position:absolute;left:0;right:0;top:100%;height:10px;background:linear-gradient(-45deg,transparent 7px,var(--paper) 0) 0 0/14px 10px,linear-gradient(45deg,transparent 7px,var(--paper) 0) 0 0/14px 10px}
+h2{margin:0;font-size:1.4rem}
+ul{list-style:none;padding:0;margin:1rem 0}
+li{display:grid;grid-template-columns:1fr auto;gap:.4rem;padding:.7rem 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+li.new{animation:print .3s ease-out}
+@keyframes print{from{opacity:0;transform:translateY(-.6rem)}}
+.qty{display:flex;align-items:center;gap:.6rem;color:var(--muted)}
+.qty button,.link{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.qty button{width:2rem;height:2rem}
+.qty .link,.link{width:auto;padding:0 .8rem;height:2rem}
+.link.sure{color:var(--bad);border-color:var(--bad)}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.total{display:flex;justify-content:space-between;flex-wrap:wrap;font-size:2rem;font-weight:800;border-top:3px double var(--ink);padding-top:.5rem;margin-bottom:1rem;font-variant-numeric:tabular-nums}
+#empty{color:var(--muted)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1>Fill your trolley</h1>
+<form id="form" novalidate>
+<label>Item<input id="name" autocomplete="off" maxlength="60" placeholder="Brown bread"></label>
+<label>Price each (R)<input id="price" inputmode="decimal" autocomplete="off" placeholder="18.99"></label>
+<button class="add">Add to cart</button>
+<p id="msg" role="alert"></p>
+</form>
+<div class="picks" id="picks" aria-label="Quick item names"></div>
+</section>
+<section class="slip" aria-live="polite">
+<h2>Your cart</h2>
+<p id="empty">Nothing here yet. Add your first item and it will print on this slip.</p>
+<ul id="list"></ul>
+<div class="total"><span>Total</span><span id="total"></span></div>
+<span id="count"></span>
+<button class="link" id="clear" type="button">Empty cart</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let cart=[];
+try{const s=JSON.parse(localStorage.getItem('cart'));if(Array.isArray(s))cart=s}catch(e){}
+const rand=c=>'R'+(c/100).toFixed(2);
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function button(text,label,fn,cls){const b=el('button',text,cls);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b}
+function render(fresh){
+  $('list').replaceChildren(...cart.map((it,i)=>{
+    const li=el('li','',i===fresh?'new':''),q=el('div','','qty');
+    q.append(
+      button('−','One less '+it.name,()=>{if(it.qty>1){it.qty--;render()}}),
+      el('span',it.qty+' × '+rand(it.cents)),
+      button('+','One more '+it.name,()=>{it.qty++;render()}),
+      button('Remove','Remove '+it.name,()=>{cart.splice(i,1);render()},'link'));
+    li.append(el('strong',it.name),el('span',rand(it.cents*it.qty),'num'),q);
+    return li;
+  }));
+  const n=cart.reduce((a,i)=>a+i.qty,0);
+  $('total').textContent=rand(cart.reduce((a,i)=>a+i.cents*i.qty,0));
+  $('count').textContent=n+(n===1?' item ':' items ');
+  $('empty').hidden=n>0;
+  $('clear').hidden=!n;
+  disarm();
+  try{localStorage.setItem('cart',JSON.stringify(cart))}catch(e){}
+}
+function disarm(){$('clear').textContent='Empty cart';$('clear').classList.remove('sure')}
+$('clear').onclick=()=>{
+  if($('clear').classList.contains('sure')){cart=[];render()}
+  else{$('clear').textContent='Tap again to empty';$('clear').classList.add('sure')}
+};
+$('clear').onblur=disarm;
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('name').value.trim(),raw=$('price').value.replace(/[R\s]/gi,'').replace(',','.'),p=Number(raw);
+  if(!name){$('msg').textContent='Type the name of the item.';$('name').focus();return}
+  if(!raw||!Number.isFinite(p)||p<0){$('msg').textContent='Enter the price as a number, like 18.99.';$('price').focus();return}
+  cart.push({name,cents:Math.round(p*100),qty:1});
+  $('msg').textContent='';
+  render(cart.length-1);
+  e.target.reset();$('name').focus();
+};
+['Milk','Bread','Eggs','Apples','Rice','Coffee'].forEach(n=>$('picks').append(button(n,'Use name '+n,()=>{$('name').value=n;$('price').focus()})));
+render();
+</script>
+</body>
+</html>
